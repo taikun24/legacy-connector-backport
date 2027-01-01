@@ -1,6 +1,10 @@
 package dev.modding.legacyconnector.host;
 
-/** In place of Mixin's {@code Args}: its {@code ModifyArgs} makes a class of its own while the game runs, which Forge 1.20.1's module of the game refuses. */
+/**
+ * In place of Mixin's {@code Args} in this mod's own mixins, whose {@code ModifyArgs} the conversion turns into {@code WrapOperation}: they do without the
+ * class Mixin makes while the game runs. The {@code ModifyArgs} of other mods stay, and that class finds its package by
+ * {@code org.spongepowered.asm.synthetic.args.PackageMarker}.
+ */
 public final class Args {
     private final Object[] values;
 

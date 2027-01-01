@@ -372,6 +372,22 @@ def checkMixins = tasks.register('checkMixins') {
                 .find { it.isFile() && it.canExecute() }
                 ?.absolutePath
         if (javaExe == null) {
+            // the JDKs that are there, before the toolchains below: those download the first version that is not
+            def homes = [System.getenv('JAVA_HOME'), System.getProperty('java.home')].findAll { it }.collect { new File(it) }
+            def parents = homes.collect { it.parentFile } + [java21.get().metadata.installationPath.asFile.parentFile, new File(gradleHome, 'jdks'),
+                    new File('/usr/lib/jvm'), new File('/Library/Java/JavaVirtualMachines'), new File('C:/Program Files/Java')]
+            homes += parents.findAll { it != null }.unique().collectMany { (it.listFiles() ?: new File[0]) as List }
+            javaExe = homes.collectMany { [it, new File(it, 'Contents/Home')] }
+                    .collect { home ->
+                        def release = new File(home, 'release')
+                        def version = release.isFile() ? (release.text =~ /(?m)^JAVA_VERSION="(\d+)/) : null
+                        def exe = ['bin/java', 'bin/java.exe'].collect { new File(home, it) }.find { it.isFile() && it.canExecute() }
+                        version != null && version.find() && exe != null ? [version.group(1).toInteger(), exe.absolutePath] : null
+                    }
+                    .findAll { it != null && it[0] >= 24 }
+                    .min { it[0] }?.getAt(1)
+        }
+        if (javaExe == null) {
             for (int v : [25, 24, 26, 27]) {
                 try {
                     javaExe = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(v) }.get().executablePath.asFile.absolutePath

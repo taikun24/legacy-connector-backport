@@ -100,20 +100,23 @@ if [ ! -f "$SMOKE_DIR/$ARGS_REL" ]; then
 fi
 
 printf 'eula=true\n' > "$SMOKE_DIR/eula.txt"
+LEVEL_TYPE=flat
+if [ "$SELF_TEST" = "1" ]; then
+  LEVEL_TYPE=normal # it counts the ore placed in newly generated chunks
+fi
 if [ ! -f "$SMOKE_DIR/server.properties" ]; then
-  LEVEL_TYPE=flat
-  if [ "$SELF_TEST" = "1" ]; then
-    LEVEL_TYPE=normal
-  fi
   cat > "$SMOKE_DIR/server.properties" <<EOF
 server-ip=127.0.0.1
 online-mode=false
 enable-status=false
-level-type=minecraft\:$LEVEL_TYPE
 spawn-protection=0
 max-tick-time=-1
 EOF
 fi
+# on every run: the file stays from the last one, which may have been of the other kind
+sed -i.bak '/^level-type=/d' "$SMOKE_DIR/server.properties"
+rm -f "$SMOKE_DIR/server.properties.bak"
+printf '%s\n' "level-type=minecraft\\:$LEVEL_TYPE" >> "$SMOKE_DIR/server.properties"
 
 rm -rf "$SMOKE_DIR/mods" "$SMOKE_DIR/logs/latest.log" "$SMOKE_DIR/crash-reports" "$SMOKE_DIR/logs-console.txt"
 mkdir -p "$SMOKE_DIR/mods" "$SMOKE_DIR/worlds"

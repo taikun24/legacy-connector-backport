@@ -85,7 +85,7 @@ tools/upstream-classpath.sh   # 最初の 1 回だけ。1.21.1 の逆コンパ�
 `run-server/` に Forge 1.20.1 の専用サーバーをインストールし、`run-server/eula.txt` を用意しておきます。
 
 ```sh
-./gradlew bundleJar check     # ビルドと SRG Mixin ベースライン検証 (checkMixins; JDK 24+ が無い場合は Gradle が自動取得) を実行する
+./gradlew bundleJar check     # ビルドと SRG Mixin ベースライン検証 (checkMixins; インストール済みの JDK 24+ を使い、無い場合は Gradle が自動取得) を実行する
 tools/check-mixins.sh         # パッケージ済み jar の Mixin を SRG と照合する (新規欠落で失敗; --update-baseline で更新)
 tools/smoke-test.sh           # Forge 1.20.1 専用サーバーで起動スモーク確認を行う (初回は run-smoke/ に自動導入)
 ./gradlew bundleJar :testmods:legacy1710Jar
