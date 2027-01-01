@@ -13,6 +13,8 @@ import java.util.zip.*;
  * MixinCheck.java MIXIN_CLASSES CLASSPATH_FILE...: looks up what compiled mixins name in the classes they are for. A mixin that names a method or an
  * instruction the game does not have compiles like any other, and with require = 0 the game does not say a word about it either.
  * {@code --refmap FILE --members FILE} in front: checks classes with SRG names, the way the game sees them outside the development environment.
+ * {@code --baseline FILE} fails (exit 1) on any finding not recorded in FILE; {@code --update-baseline FILE} writes the current findings to FILE.
+ * {@code --ignore-missing-target-prefix PREFIX} skips missing target classes for mixins whose internal name starts with PREFIX (e.g. optional mod compat).
  * Not checked: slices, ordinals, expressions, and what a mixin plugin leaves out.
  */
 public final class MixinCheck {
@@ -20,6 +22,7 @@ public final class MixinCheck {
     private static final List<Object> PATH = new ArrayList<>();
     private static final Set<String> INJECTORS = Set.of("Inject", "WrapOperation", "Redirect", "ModifyArg", "ModifyArgs", "ModifyVariable", "ModifyConstant",
             "ModifyReturnValue", "ModifyExpressionValue", "WrapMethod", "WrapWithCondition");
+    private static final List<String> IGNORE_MISSING_TARGET_PREFIXES = new ArrayList<>();
     private static int checked, bad;
     /** Of the mixin at hand: what its refmap makes of the names in its annotations. */
     private static Map<String, String> refmap = Map.of();
@@ -29,36 +32,105 @@ public final class MixinCheck {
 
     public static void main(String[] a) throws IOException {
         System.setOut(new java.io.PrintStream(new java.io.FileOutputStream(java.io.FileDescriptor.out), true, java.nio.charset.StandardCharsets.UTF_8));
-        while (a[0].startsWith("--")) {
-            String text = Files.readString(Path.of(a[1]));
-            if (a[0].equals("--refmap")) refmaps(text);
-            else for (String l : text.split("\\R")) {
-                String[] p = l.split("\t");
-                if (p[0].equals("M")) MEMBERS.computeIfAbsent(p[1].replace('.', '/') + " " + p[2], k -> new ArrayList<>()).add(p[3]);
+        Path baseline = null, updateBaseline = null;
+        while (a.length >= 2 && a[0].startsWith("--")) {
+            switch (a[0]) {
+                case "--refmap" -> refmaps(Files.readString(Path.of(a[1])));
+                case "--members" -> {
+                    for (String l : Files.readString(Path.of(a[1])).split("\\R")) {
+                        String[] p = l.split("\t");
+                        if (p.length >= 4 && p[0].equals("M")) MEMBERS.computeIfAbsent(p[1].replace('.', '/') + " " + p[2], k -> new ArrayList<>()).add(p[3]);
+                    }
+                }
+                case "--baseline" -> baseline = Path.of(a[1]);
+                case "--update-baseline" -> updateBaseline = Path.of(a[1]);
+                case "--ignore-missing-target-prefix" -> IGNORE_MISSING_TARGET_PREFIXES.add(a[1]);
+                default -> throw new IllegalArgumentException("Unknown option: " + a[0]);
             }
             a = Arrays.copyOfRange(a, 2, a.length);
         }
+        boolean isWindows = System.getProperty("os.name", "").toLowerCase(Locale.ROOT).contains("win");
         for (int i = 1; i < a.length; i++) {
             Path f = Path.of(a[i]);
             if (Files.isDirectory(f)) { PATH.add(f); continue; }
-            for (String p : Files.readString(f).trim().split(";")) if (Files.isDirectory(Path.of(p))) PATH.add(Path.of(p)); else if (Files.exists(Path.of(p))) PATH.add(new ZipFile(p));
+            if (a[i].endsWith(".jar") && Files.exists(f)) { PATH.add(new ZipFile(f.toFile())); continue; }
+            for (String line : Files.readString(f).split("\\R")) {
+                String trimmed = line.trim();
+                if (trimmed.isEmpty()) continue;
+                String[] parts = trimmed.contains(";") ? trimmed.split(";")
+                        : (!isWindows && trimmed.contains(":")) ? trimmed.split(":") : new String[] { trimmed };
+                for (String p : parts) {
+                    if (p.isEmpty()) continue;
+                    Path entry = Path.of(p);
+                    if (Files.isDirectory(entry)) PATH.add(entry);
+                    else if (Files.exists(entry)) PATH.add(new ZipFile(entry.toFile()));
+                }
+            }
         }
         PATH.add(FileSystems.getFileSystem(java.net.URI.create("jrt:/")).getPath("/modules/java.base"));
         Path root = Path.of(a[0]);
         List<Path> files;
         try (Stream<Path> s = Files.walk(root)) { files = s.filter(p -> p.toString().endsWith(".class")).sorted().toList(); }
+        Set<String> current = new TreeSet<>();
+        Map<String, List<String>> byMixin = new LinkedHashMap<>();
         for (Path p : files) {
             ClassModel m = ClassFile.of().parse(Files.readAllBytes(p));
             var mixin = annotations(m).stream().filter(x -> simple(x).equals("Mixin")).findFirst().orElse(null);
             if (mixin == null) continue;
             checked++;
             List<String> out = new ArrayList<>();
-            refmap = REFMAPS.getOrDefault(m.thisClass().asInternalName(), Map.of());
+            String mixinName = m.thisClass().asInternalName();
+            refmap = REFMAPS.getOrDefault(mixinName, Map.of());
             check(m, mixin, out);
-            if (out.isEmpty()) continue;
+            List<String> distinct = out.stream().distinct().toList();
+            if (distinct.isEmpty()) continue;
             bad++;
-            System.out.println("## " + m.thisClass().asInternalName());
-            out.stream().distinct().forEach(l -> System.out.println("   " + l));
+            byMixin.put(mixinName, distinct);
+            for (String l : distinct) current.add(mixinName + "\t" + l);
+        }
+        if (updateBaseline != null) {
+            if (updateBaseline.getParent() != null) Files.createDirectories(updateBaseline.getParent());
+            List<String> lines = new ArrayList<>();
+            lines.add("# Baselined remapped MixinCheck findings on packaged Forge 1.20.1 runtime jar.");
+            lines.add("# Format: <mixinInternalName>\\t<finding>");
+            lines.add("# Refresh intentionally with: tools/check-mixins.sh --update-baseline");
+            lines.addAll(current);
+            Files.writeString(updateBaseline, String.join("\n", lines) + "\n", java.nio.charset.StandardCharsets.UTF_8);
+            System.out.println("MixinCheck: wrote " + current.size() + " baseline finding(s) across " + bad + "/" + checked + " mixins to " + updateBaseline);
+            return;
+        }
+        if (baseline != null) {
+            Set<String> allowed = new TreeSet<>();
+            if (Files.exists(baseline)) {
+                for (String l : Files.readAllLines(baseline, java.nio.charset.StandardCharsets.UTF_8)) {
+                    if (!l.isBlank() && !l.startsWith("#")) allowed.add(l);
+                }
+            }
+            List<String> unexpected = current.stream().filter(e -> !allowed.contains(e)).toList();
+            long baselined = current.size() - unexpected.size();
+            long resolved = allowed.stream().filter(e -> !current.contains(e)).count();
+            if (!unexpected.isEmpty()) {
+                String lastMixin = null;
+                for (String entry : unexpected) {
+                    int tab = entry.indexOf('\t');
+                    String mixinName = tab < 0 ? "" : entry.substring(0, tab);
+                    String msg = tab < 0 ? entry : entry.substring(tab + 1);
+                    if (!mixinName.equals(lastMixin)) {
+                        System.out.println("## " + mixinName);
+                        lastMixin = mixinName;
+                    }
+                    System.out.println("   " + msg);
+                }
+                System.out.println("MixinCheck: FAILED (" + unexpected.size() + " new finding(s), " + baselined + " baselined, " + resolved + " resolved; " + checked + " mixins checked)");
+                System.exit(1);
+            }
+            System.out.println("MixinCheck: OK (0 new findings, " + baselined + " baselined, " + resolved + " resolved; " + checked + " mixins checked)");
+            if (resolved > 0) System.out.println("MixinCheck: " + resolved + " baseline entry(ies) are now resolved; run tools/check-mixins.sh --update-baseline to tighten " + baseline);
+            return;
+        }
+        for (var e : byMixin.entrySet()) {
+            System.out.println("## " + e.getKey());
+            for (String l : e.getValue()) System.out.println("   " + l);
         }
         System.out.println(checked + " mixins, " + bad + " with problems");
     }
@@ -75,9 +147,11 @@ public final class MixinCheck {
     }
 
     private static void check(ClassModel m, Annotation mixin, List<String> out) {
+        String mixinName = m.thisClass().asInternalName();
+        boolean ignoreMissingTarget = IGNORE_MISSING_TARGET_PREFIXES.stream().anyMatch(mixinName::startsWith);
         List<ClassModel> targets = new ArrayList<>();
-        for (String t : names(mixin, "value")) add(targets, t.startsWith("L") ? t.substring(1, t.length() - 1) : t, out);
-        for (String t : names(mixin, "targets")) add(targets, t.replace('.', '/'), out);
+        for (String t : names(mixin, "value")) add(targets, t.startsWith("L") ? t.substring(1, t.length() - 1) : t, ignoreMissingTarget, out);
+        for (String t : names(mixin, "targets")) add(targets, t.replace('.', '/'), ignoreMissingTarget, out);
         if (targets.isEmpty()) return;
         for (FieldModel f : m.fields()) {
             for (Annotation x : annotations(f)) {
@@ -298,9 +372,9 @@ public final class MixinCheck {
         return want.equals(have) || !want.isPrimitive() && have.equals(ConstantDescs.CD_Object);
     }
 
-    private static void add(List<ClassModel> targets, String name, List<String> out) {
+    private static void add(List<ClassModel> targets, String name, boolean ignoreMissing, List<String> out) {
         ClassModel t = find(name);
-        if (t == null) out.add("no class " + name); else targets.add(t);
+        if (t == null) { if (!ignoreMissing) out.add("no class " + name); } else targets.add(t);
     }
 
     private static ClassModel find(String name) {

@@ -25,6 +25,7 @@ final class TypedRewriter {
     }
 
     private final TypedRules rules;
+    private final MixinAdapters mixinAdapters;
     private Trees trees;
     private Types types;
     private Elements elements;
@@ -45,9 +46,10 @@ final class TypedRewriter {
     private final Map<TypeElement, Integer> layers = new HashMap<>();
 
     /** {@code names} gives the converted name of an upstream class, which {@code excluded} and {@code absent} and the rules go by. */
-    TypedRewriter(TypedRules rules, java.util.function.UnaryOperator<String> names, java.util.function.Predicate<String> excluded,
+    TypedRewriter(TypedRules rules, MixinAdapters mixinAdapters, java.util.function.UnaryOperator<String> names, java.util.function.Predicate<String> excluded,
             java.util.function.Predicate<String> absent) {
         this.rules = rules;
+        this.mixinAdapters = mixinAdapters;
         this.names = names;
         this.excluded = excluded;
         this.absent = absent;
@@ -843,6 +845,8 @@ final class TypedRewriter {
                     }
                 }
                 if (trees.getElement(getCurrentPath()) instanceof ExecutableElement m && m.getKind() == ElementKind.METHOD) {
+                    mixinAdapters.apply(((TypeElement) m.getEnclosingElement()).getQualifiedName().toString(), node, m, getCurrentPath(), trees, source,
+                            (from, to, rule, value) -> edit(from, to, rule, () -> value));
                     for (ExecutableElement x : withOverridden(m)) {
                         if (x == m) continue;
                         String key = owner(x) + "#" + x.getSimpleName() + parameters(x);

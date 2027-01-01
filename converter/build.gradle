@@ -10,4 +10,10 @@ repositories { mavenCentral() }
 
 dependencies {
     implementation 'org.ow2.asm:asm-tree:9.8'
+    testImplementation 'junit:junit:4.13.2'
+}
+
+tasks.named('test', Test) {
+    javaLauncher = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(21) }
+    inputs.file(rootProject.file('port/rules/mixin-adapters.txt'))
 }

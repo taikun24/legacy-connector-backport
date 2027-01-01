@@ -338,3 +338,77 @@ tasks.register('writeCompileClasspath') {
     def out = layout.buildDirectory.file('classpath.txt')
     doLast { out.get().asFile.parentFile.mkdirs(); out.get().asFile.text = cp.files.join(File.pathSeparator) }
 }
+
+def checkMixins = tasks.register('checkMixins') {
+    group = 'verification'
+    description = 'Verifies compiled, reobfuscated mixins in the packaged bundleJar against Forge 1.20.1 SRG classes using port/mixin-check-baseline.txt.'
+    dependsOn 'bundleJar', 'writeCompileClasspath'
+    def bundleJarFile = tasks.named('bundleJar', Jar).flatMap { it.archiveFile }
+    def baselineFile = rootProject.file('port/mixin-check-baseline.txt')
+    def checkerFile = rootProject.file('tools/MixinCheck.java')
+    def workDir = layout.buildDirectory.dir('check-mixins')
+    def stampFile = layout.buildDirectory.file('check-mixins/passed.txt')
+    def cp = configurations.compileClasspath
+    def mcVer = minecraft_version
+    def forgeVer = forge_version
+    def gradleHome = gradle.gradleUserHomeDir
+    inputs.file(bundleJarFile)
+    inputs.file(baselineFile)
+    inputs.file(checkerFile)
+    inputs.files(cp).withNormalizer(ClasspathNormalizer)
+    outputs.file(stampFile)
+    doLast {
+        def forgeSrg = [
+                file("build/fg_cache/net/minecraftforge/forge/${mcVer}-${forgeVer}/forge-${mcVer}-${forgeVer}-srg.jar"),
+                new File(gradleHome, "caches/forge_gradle/minecraft_user_repo/net/minecraftforge/forge/${mcVer}-${forgeVer}/forge-${mcVer}-${forgeVer}-srg.jar")
+        ].find { it.isFile() }
+        if (forgeSrg == null) {
+            throw new GradleException("forge-${mcVer}-${forgeVer}-srg.jar not found in build/fg_cache or Gradle cache")
+        }
+        def javaExe = ['JAVA27', 'JAVA25', 'JAVA24']
+                .collect { System.getenv(it) }
+                .findAll { it != null && !it.isEmpty() }
+                .collectMany { [new File(it, 'bin/java'), new File(it, 'bin/java.exe')] }
+                .find { it.isFile() && it.canExecute() }
+                ?.absolutePath
+        if (javaExe == null) {
+            for (int v : [25, 24, 26, 27]) {
+                try {
+                    javaExe = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(v) }.get().executablePath.asFile.absolutePath
+                    break
+                } catch (Exception ignored) {
+                }
+            }
+        }
+        if (javaExe == null) {
+            throw new GradleException('JDK 24+ is required for checkMixins (set JAVA25/JAVA24 or allow Gradle toolchain auto-provisioning)')
+        }
+        def outDir = workDir.get().asFile
+        def classesDir = new File(outDir, 'runtime')
+        delete(classesDir)
+        copy {
+            from(zipTree(bundleJarFile.get().asFile)) {
+                include 'META-INF/legacyconnector/runtime/**'
+                eachFile { it.path = it.path.replaceFirst('^META-INF/legacyconnector/runtime/', '') }
+                includeEmptyDirs = false
+            }
+            into classesDir
+        }
+        def gameTxt = new File(outDir, 'game.txt')
+        gameTxt.setText(forgeSrg.absolutePath + '\n', 'UTF-8')
+        def cpTxt = new File(outDir, 'cp.txt')
+        def cpEntries = cp.files.findAll { !(it.absolutePath.replace('\\', '/') ==~ /.*net\/minecraftforge\/forge.*mapped_official.*/) }
+        cpTxt.setText(cpEntries.collect { it.absolutePath }.join('\n') + '\n', 'UTF-8')
+        project.exec {
+            environment.remove('JDK_JAVA_OPTIONS')
+            commandLine javaExe, checkerFile.absolutePath,
+                    '--refmap', new File(classesDir, 'legacyconnector.refmap.json').absolutePath,
+                    '--members', new File(classesDir, 'META-INF/legacyconnector/srg-members.tsv').absolutePath,
+                    '--ignore-missing-target-prefix', 'dev/modding/legacyconnector/mixin/compat/',
+                    '--baseline', baselineFile.absolutePath,
+                    classesDir.absolutePath, gameTxt.absolutePath, cpTxt.absolutePath, classesDir.absolutePath
+        }
+        stampFile.get().asFile.setText('ok\n', 'UTF-8')
+    }
+}
+tasks.named('check') { dependsOn checkMixins }

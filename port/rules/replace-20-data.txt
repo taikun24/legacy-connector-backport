@@ -46,8 +46,10 @@ neoforge:(?=[a-z]) => forge:
 /neoforge/(biome_modifier|structure_modifier)/ => /forge/$1/
 data/neoforge/ => data/forge/
 # NeoForge の Mod かどうかを見分けている所はそのまま
-@path ^(?!.*/(LegacyJarInspector|MixinOnlyJars)\.java)
+@path ^(?!.*/(LegacyJarInspector|MixinOnlyJars|LibraryBridges)\.java)
 META-INF/neoforge\.mods\.toml => META-INF/mods.toml
+@path /LibraryBridges\.java
+(ZipEntry e = zip\.getEntry\("|n\.getName\(\)\.equals\(")META-INF/neoforge\.mods\.toml => $1META-INF/mods.toml
 @path
 mezz/jei/neoforge/ => mezz/jei/forge/
 "neoforge" => "forge"
@@ -187,6 +189,9 @@ net\.minecraft\.server\.level\.ServerPlayer(?==legacyconnector\$coremodCrouching
 # ---- 本家の v0.6.3 が使い始めた、規則で書けないもの
 @path /client/(Hud1122|HudElements1122)\.java
 \b(mc\.gui|gui|hud)\.(left|right)Height => ((net.minecraftforge.client.gui.overlay.ForgeGui) $1).$2Height
+@path /v1_12_2/client/HudElements1122\.java$
+SrgReflect\.getDeclaredMethod\(Gui\.class, method, parameters\) => SrgReflect.getDeclaredMethod(method.equals("renderExperience") ? net.minecraftforge.client.gui.overlay.ForgeGui.class : Gui.class, method, parameters)
+call\(hud, "renderExperienceBar"[^;]+;\n            call\(hud, "renderExperienceLevel"[^;]+; => call(hud, "renderExperience", new Class<?>[] {int.class, GuiGraphics.class}, graphics.guiWidth() / 2 - 91, graphics);
 @path /core/client/DebugScreen\.java
 net\.minecraft\.client\.gui\.components\.DebugScreenOverlay => net.minecraft.client.Options
 \bDebugScreenOverlay overlay\( => net.minecraft.client.Options overlay(

@@ -79,14 +79,19 @@ public final class SourceConverter {
         Set<String> replaced = new HashSet<>();
         for (String rel : targets.values()) if (Files.exists(overrides.resolve(rel))) replaced.add(rel);
         TypedRules typed = TypedRules.read(rulesDir);
+        MixinAdapters mixinAdapters = MixinAdapters.read(rulesDir.resolve("mixin-adapters.txt"));
         List<Pattern> absent = new ArrayList<>();
         for (String line : lines(rulesDir.resolve("absent.txt"))) absent.add(Pattern.compile(line));
         Set<String> left = new HashSet<>();
         for (String rel : excluded) left.add(rel.substring(0, rel.length() - 5).replace('/', '.'));
-        TypedRewriter rewriter = new TypedRewriter(typed, name -> apply(rules, "", name, false), left::contains,
+        TypedRewriter rewriter = new TypedRewriter(typed, mixinAdapters, name -> apply(rules, "", name, false), left::contains,
                 name -> absent.stream().anyMatch(p -> p.matcher(name).find()));
         Map<Path, String> rewritten = rewriter.rewrite(targets.entrySet().stream().filter(e -> !replaced.contains(e.getValue()))
                 .map(Map.Entry::getKey).sorted().toList(), source, classpath, report.resolve("upstream-errors.txt"));
+
+        List<String> unmatchedAdapters = mixinAdapters.unused(rewriter.applied.keySet());
+        if (mixinAdapters.requiredFor(source) && !unmatchedAdapters.isEmpty())
+            throw new IOException("Required Mixin adapters did not match upstream:\n" + String.join("\n", unmatchedAdapters));
 
         targets.entrySet().parallelStream().forEach(e -> {
             String rel = e.getValue(), text = rewritten.get(e.getKey().toAbsolutePath());
@@ -103,6 +108,7 @@ public final class SourceConverter {
         Files.write(report.resolve("targets.txt"), targets.keySet().stream().map(p -> source.relativize(p).toString().replace('\\', '/')).sorted().toList());
         Files.write(report.resolve("applied-rules.txt"), rewriter.applied.entrySet().stream().map(e -> e.getValue() + "\t" + e.getKey()).toList());
         for (Rule r : rules) if (!USED.contains(r.line)) typed.unused.add("replace " + r.line);
+        typed.unused.addAll(unmatchedAdapters);
         Files.write(report.resolve("unused-rules.txt"), typed.unused);
         Files.write(report.resolve("absent.txt"), rewriter.absentUses);
         Files.write(report.resolve("chains.txt"), rewriter.openChains);

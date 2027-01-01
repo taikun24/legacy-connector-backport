@@ -1,0 +1,105 @@
+# Exact upstream Mixin owner, handler signature, and injector (with its complete selector and @At).
+# call lists every Operation.call on the handler's Operation parameter, with its occurrence count.
+# expr matches one Java expression. Uses of changed parameters must fall within call/expr guards.
+# Edits are atomic per handler: if any guard fails, none are applied.
+
+# All rows must match when converting this source root (relative to this table).
+source ../../upstream/src/main/java
+
+mixin org.kylebeep.legacyconnector.mixin.CameraHook1122r8AMixin net.minecraft.client.Camera
+handler private void legacyconnector$coremodCameraOffset(net.minecraft.client.Camera camera, float zoom, float dy, float dx, com.llamalad7.mixinextras.injector.wrapoperation.Operation<java.lang.Void> original, @Local(argsOnly = true) net.minecraft.world.entity.Entity entity, @Local(argsOnly = true, ordinal = 1) boolean mirrored, @Local(argsOnly = true) float partialTick)
+injector @WrapOperation(method = "setup", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/Camera;move(FFF)V", ordinal = 0), require = 0)
+target => Lnet/minecraft/client/Camera;move(DDD)V
+type zoom => double
+type dy => double
+type dx => double
+expr CoremodSitesR8A1122.cameraMove(entity, partialTick, mirrored, zoom, dy, dx) => CoremodSitesR8A1122.cameraMove(entity, partialTick, mirrored, (float) zoom, (float) dy, (float) dx)
+call 1 original.call(camera, move[0], move[1], move[2]) => original.call(camera, (double) move[0], (double) move[1], (double) move[2])
+call 1 original.call(camera, zoom, dy, dx)
+end
+
+mixin org.kylebeep.legacyconnector.mixin.CameraLegacyOverrideMixin1710 net.minecraft.client.Camera
+handler private float legacyconnector$thirdPersonDistance(float normal)
+injector @ModifyArg(method = "setup", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/Camera;getMaxZoom(F)F"), require = 0)
+target => Lnet/minecraft/client/Camera;getMaxZoom(D)D
+return => double
+type normal => double
+expr LegacyRendererOverrides.thirdPersonDistance(normal) => LegacyRendererOverrides.thirdPersonDistance((float) normal)
+end
+
+mixin org.kylebeep.legacyconnector.mixin.CameraZoomHookMixin net.minecraft.client.Camera
+handler private float legacyconnector$coremodCameraZoom(float distance)
+injector @ModifyVariable(method = "getMaxZoom", at = @At(value = "HEAD"), argsOnly = true, require = 0)
+method => getMaxZoom(D)D
+return => double
+type distance => double
+expr CoremodSites1122.CAMERA_ZOOM.listed() ? CoremodSites1122.cameraZoom(distance) : distance => CoremodSites1122.CAMERA_ZOOM.listed() ? CoremodSites1122.cameraZoom((float) distance) : distance
+end
+
+mixin org.kylebeep.legacyconnector.mixin.EnchantLevelHookMixin net.minecraft.world.item.enchantment.EnchantmentHelper
+handler private static int legacyconnector$coremodLevel(int level, net.minecraft.core.Holder<net.minecraft.world.item.enchantment.Enchantment> enchantment, net.minecraft.world.entity.LivingEntity entity)
+injector @ModifyReturnValue(method = "getEnchantmentLevel(Lnet/minecraft/core/Holder;Lnet/minecraft/world/entity/LivingEntity;)I", at = @At(value = "RETURN"), require = 0)
+method => getEnchantmentLevel(Lnet/minecraft/world/item/enchantment/Enchantment;Lnet/minecraft/world/entity/LivingEntity;)I
+type enchantment => Enchantment
+expr CoremodSitesWorld.enchantLevel(enchantment, entity, level) => CoremodSitesWorld.enchantLevel(net.minecraft.core.Holder.direct(enchantment), entity, level)
+end
+
+mixin org.kylebeep.legacyconnector.mixin.EnchantmentGame1122Mixin net.minecraft.world.item.enchantment.Enchantment
+handler private static void legacyconnector$coremodEnchantmentName(net.minecraft.core.Holder<net.minecraft.world.item.enchantment.Enchantment> enchantment, int level, org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable<net.minecraft.network.chat.Component> cir)
+injector @Inject(method = "getFullname", at = @At(value = "HEAD"), cancellable = true, require = 0)
+method => getFullname(I)Lnet/minecraft/network/chat/Component;
+instance => true
+drop enchantment => rebind
+prepend => net.minecraft.core.Holder<Enchantment> enchantment = dev.modding.legacyconnector.host.Holders.enchantment((Enchantment) (Object) this);
+end
+
+mixin org.kylebeep.legacyconnector.mixin.EnchantmentNames1710Mixin net.minecraft.world.item.enchantment.Enchantment
+handler private static void legacyconnector$legacyEnchantmentName(net.minecraft.core.Holder<net.minecraft.world.item.enchantment.Enchantment> enchantment, int level, org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable<net.minecraft.network.chat.Component> cir)
+injector @Inject(method = "getFullname", at = @At(value = "HEAD"), cancellable = true, require = 0)
+method => getFullname(I)Lnet/minecraft/network/chat/Component;
+instance => true
+drop enchantment => rebind
+prepend => net.minecraft.core.Holder<Enchantment> enchantment = dev.modding.legacyconnector.host.Holders.enchantment((Enchantment) (Object) this);
+end
+
+mixin org.kylebeep.legacyconnector.mixin.FortuneLootHookMixin net.minecraft.world.level.storage.loot.functions.ApplyBonusCount
+handler private int legacyconnector$coremodFortune(net.minecraft.core.Holder<net.minecraft.world.item.enchantment.Enchantment> enchantment, net.minecraft.world.item.ItemStack tool, com.llamalad7.mixinextras.injector.wrapoperation.Operation<java.lang.Integer> original, net.minecraft.world.item.ItemStack stack, net.minecraft.world.level.storage.loot.LootContext context)
+injector @WrapOperation(method = "run", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/item/enchantment/EnchantmentHelper;getItemEnchantmentLevel(Lnet/minecraft/core/Holder;Lnet/minecraft/world/item/ItemStack;)I"), require = 0)
+target => Lnet/minecraft/world/item/enchantment/EnchantmentHelper;getItemEnchantmentLevel(Lnet/minecraft/world/item/enchantment/Enchantment;Lnet/minecraft/world/item/ItemStack;)I
+type enchantment => Enchantment
+expr CoremodSitesWorld.enchantLevel(enchantment, context.getParamOrNull(LootContextParams.THIS_ENTITY), level) => CoremodSitesWorld.enchantLevel(net.minecraft.core.Holder.direct(enchantment), context.getParamOrNull(LootContextParams.THIS_ENTITY), level)
+call 1 original.call(enchantment, tool)
+end
+
+mixin org.kylebeep.legacyconnector.mixin.CraftingGridHookMixin net.minecraft.world.inventory.CraftingMenu
+handler private static void legacyconnector$coremodCraftingGrid(net.minecraft.world.inventory.AbstractContainerMenu menu, net.minecraft.world.level.Level level, net.minecraft.world.entity.player.Player player, net.minecraft.world.inventory.CraftingContainer grid, net.minecraft.world.inventory.ResultContainer result, net.minecraft.world.item.crafting.RecipeHolder<net.minecraft.world.item.crafting.CraftingRecipe> recipe, com.llamalad7.mixinextras.injector.wrapoperation.Operation<java.lang.Void> original)
+injector @WrapMethod(method = "slotChangedCraftingGrid", require = 0)
+method => slotChangedCraftingGrid(Lnet/minecraft/world/inventory/AbstractContainerMenu;Lnet/minecraft/world/level/Level;Lnet/minecraft/world/entity/player/Player;Lnet/minecraft/world/inventory/CraftingContainer;Lnet/minecraft/world/inventory/ResultContainer;)V
+drop recipe => unused
+call 2 original.call(menu, level, player, grid, result, recipe) => original.call(menu, level, player, grid, result)
+end
+
+mixin org.kylebeep.legacyconnector.mixin.LightTextureNightVisionHookMixin net.minecraft.client.renderer.LightTexture
+handler private boolean legacyconnector$coremodNightVision(net.minecraft.client.player.LocalPlayer player, net.minecraft.core.Holder<net.minecraft.world.effect.MobEffect> effect, com.llamalad7.mixinextras.injector.wrapoperation.Operation<java.lang.Boolean> original)
+injector @WrapOperation(method = "updateLightTexture", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/player/LocalPlayer;hasEffect(Lnet/minecraft/core/Holder;)Z"), require = 0)
+target => Lnet/minecraft/client/player/LocalPlayer;hasEffect(Lnet/minecraft/world/effect/MobEffect;)Z
+type effect => MobEffect
+expr effect.equals(MobEffects.NIGHT_VISION) => effect == net.minecraft.world.effect.MobEffects.NIGHT_VISION
+call 1 original.call(player, effect)
+end
+
+mixin org.kylebeep.legacyconnector.mixin.LightTextureNightVisionHookMixin net.minecraft.client.renderer.LightTexture
+handler private float legacyconnector$coremodNightVisionAmount(net.minecraft.world.entity.LivingEntity entity, float partialTick, com.llamalad7.mixinextras.injector.wrapoperation.Operation<java.lang.Float> original)
+injector @WrapOperation(method = "updateLightTexture", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/GameRenderer;getNightVisionScale(Lnet/minecraft/world/entity/LivingEntity;F)F"), require = 0)
+expr entity.hasEffect(MobEffects.NIGHT_VISION) => entity.hasEffect(net.minecraft.world.effect.MobEffects.NIGHT_VISION)
+call 1 original.call(entity, partialTick)
+end
+
+mixin org.kylebeep.legacyconnector.mixin.SkullRenderCoremodHookMixin net.minecraft.client.renderer.blockentity.SkullBlockRenderer
+handler private static void lc$rememberHead(net.minecraft.world.level.block.SkullBlock.Type type, @Nullable() net.minecraft.world.item.component.ResolvableProfile profile, org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable<net.minecraft.client.renderer.RenderType> cir)
+injector @Inject(method = "getRenderType(Lnet/minecraft/world/level/block/SkullBlock$Type;Lnet/minecraft/world/item/component/ResolvableProfile;)Lnet/minecraft/client/renderer/RenderType;", at = @At(value = "RETURN"), require = 0)
+method => getRenderType(Lnet/minecraft/world/level/block/SkullBlock$Type;Lcom/mojang/authlib/GameProfile;)Lnet/minecraft/client/renderer/RenderType;
+type profile => GameProfile
+expr profile != null
+expr profile.gameProfile() => profile
+end
