@@ -7,6 +7,7 @@ pluginManagement {
 }
 
 plugins {
+    // downloads a JDK only when no installed one fits; checkMixins looks for an installed JDK 24+ by itself first
     id 'org.gradle.toolchains.foojay-resolver-convention' version '0.9.0'
 }
 
