@@ -190,7 +190,10 @@ net\.minecraft\.server\.level\.ServerPlayer(?==legacyconnector\$coremodCrouching
 @path /client/(Hud1122|HudElements1122)\.java
 \b(mc\.gui|gui|hud)\.(left|right)Height => ((net.minecraftforge.client.gui.overlay.ForgeGui) $1).$2Height
 @path /v1_12_2/client/HudElements1122\.java$
-SrgReflect\.getDeclaredMethod\(Gui\.class, method, parameters\) => SrgReflect.getDeclaredMethod(method.equals("renderExperience") ? net.minecraftforge.client.gui.overlay.ForgeGui.class : Gui.class, method, parameters)
+SrgReflect\.getDeclaredMethod\(Gui\.class, method, parameters\) => SrgReflect.getDeclaredMethod(net.minecraftforge.client.gui.overlay.ForgeGui.class, method, parameters)
+"renderHealthLevel", GRAPHICS, graphics => "renderHealth", new Class<?>[] {int.class, int.class, GuiGraphics.class}, graphics.guiWidth(), graphics.guiHeight(), graphics
+"renderArmorLevel", GRAPHICS, graphics => "renderArmor", new Class<?>[] {GuiGraphics.class, int.class, int.class}, graphics, graphics.guiWidth(), graphics.guiHeight()
+"renderFoodLevel", GRAPHICS, graphics => "renderFood", new Class<?>[] {int.class, int.class, GuiGraphics.class}, graphics.guiWidth(), graphics.guiHeight(), graphics
 call\(hud, "renderExperienceBar"[^;]+;\n            call\(hud, "renderExperienceLevel"[^;]+; => call(hud, "renderExperience", new Class<?>[] {int.class, GuiGraphics.class}, graphics.guiWidth() / 2 - 91, graphics);
 @path /core/client/DebugScreen\.java
 net\.minecraft\.client\.gui\.components\.DebugScreenOverlay => net.minecraft.client.Options
