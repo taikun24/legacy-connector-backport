@@ -112,7 +112,7 @@ original\.call\(data, food\) => original.call(data, item, stack, entity)
 ItemEntity;applyGravity\(\)V"\), require = 0\)\n( *)private void (\S+)\(ItemEntity self, Operation<Void> original\) \{\n *if \((.*)\) return;\n *original\.call\(self\); => ItemEntity;applyGravity()V"), require = 0)\n$1private net.minecraft.world.phys.Vec3 $2(net.minecraft.world.phys.Vec3 motion, double x, double y, double z, Operation<net.minecraft.world.phys.Vec3> original) {\n$1    ItemEntity self = (ItemEntity) (Object) this;\n$1    if ($3) return self.getDeltaMovement();\n$1    return original.call(motion, x, y, z);
 target = "Lnet/minecraft/world/entity/item/ItemEntity;applyGravity\(\)V"\) => target = "Lnet/minecraft/world/phys/Vec3;add(DDD)Lnet/minecraft/world/phys/Vec3;", ordinal = 0)
 
-# ---- ModifyArgs は Forge 1.20.1 では動かない (host.Args)
+# ---- 自前の Mixin の ModifyArgs は、実行時にクラスを作らない WrapOperation にする (host.Args)。ほかの Mod の ModifyArgs は PackageMarker で動かす
 @path /mixin/(Am2Mouse|LegacyMouseHelper)Mixin\.java
 @ModifyArgs\( => @com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation(
 ( *)private void (\S+)\(Args args\) \{ => $1private void $2(net.minecraft.client.player.LocalPlayer player, double yaw, double pitch, com.llamalad7.mixinextras.injector.wrapoperation.Operation<Void> original) {\n$1    var args = new dev.modding.legacyconnector.host.Args(yaw, pitch);\n$1    $2\$args(args);\n$1    original.call(player, args.<Double>get(0), args.<Double>get(1));\n$1}\n\n$1@org.spongepowered.asm.mixin.Unique\n$1private void $2\$args(dev.modding.legacyconnector.host.Args args) {
